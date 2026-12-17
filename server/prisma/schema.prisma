@@ -1,0 +1,45 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum StreetSide {
+  LEFT
+  RIGHT
+  UNKNOWN
+}
+
+model User {
+  id           String         @id @default(uuid())
+  email        String         @unique
+  passwordHash String
+  notes        EntranceNote[]
+  createdAt    DateTime       @default(now())
+}
+
+model Location {
+  id                String         @id @default(uuid())
+  name              String
+  normalizedAddress String         @unique
+  latitude          Float
+  longitude         Float
+  streetBearing     Float?
+  notes             EntranceNote[]
+  createdAt         DateTime       @default(now())
+}
+
+model EntranceNote {
+  id           String     @id @default(uuid())
+  sideOfStreet StreetSide @default(UNKNOWN)
+  landmarkText String
+  locationId   String
+  location     Location   @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  authorId     String
+  author       User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
