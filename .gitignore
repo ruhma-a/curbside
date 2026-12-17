@@ -7,3 +7,8 @@ dist/
 .DS_Store
 .vscode/
 .idea/
+
+# Stray lockfile from an install at the repo root
+/package-lock.json
+# Local preview config
+.claude/launch.json
