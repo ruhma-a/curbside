@@ -1,5 +1,5 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
-import { api } from '../lib/api';
+import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
+import { api, ApiError } from '../lib/api';
 import { useAnnouncer } from '../lib/announcer';
 import { useAuth } from '../lib/auth';
 import { formatAddress, type GeocodeResult, type Location } from '../lib/types';
@@ -11,11 +11,13 @@ interface Props {
 
 export function SearchView({ onOpen, onSignIn }: Props) {
   const { announce } = useAnnouncer();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const id = useId();
 
-  const [saved, setSaved] = useState<Location[] | null>(null);
-  const [savedError, setSavedError] = useState<string | null>(null);
+  const [community, setCommunity] = useState<Location[] | null>(null);
+  const [communityError, setCommunityError] = useState<string | null>(null);
+  const [mine, setMine] = useState<Location[] | null>(null);
+  const [mineError, setMineError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
 
   const [query, setQuery] = useState('');
@@ -27,9 +29,25 @@ export function SearchView({ onOpen, onSignIn }: Props) {
   useEffect(() => {
     api
       .listLocations('', true)
-      .then(setSaved)
-      .catch((err: Error) => setSavedError(err.message));
+      .then(setCommunity)
+      .catch((err: Error) => setCommunityError(err.message));
   }, []);
+
+  const loadMine = useCallback(() => {
+    if (!user) return;
+    api
+      .myLocations()
+      .then((l) => {
+        setMine(l);
+        setMineError(null);
+      })
+      .catch((err: Error) => {
+        if (err instanceof ApiError && err.status === 401) logout();
+        else setMineError(err.message);
+      });
+  }, [user, logout]);
+
+  useEffect(loadMine, [loadMine]);
 
   const search = async (e: FormEvent) => {
     e.preventDefault();
@@ -55,11 +73,11 @@ export function SearchView({ onOpen, onSignIn }: Props) {
   };
 
   const choose = async (r: GeocodeResult, idx: number) => {
-    // Already saved? Open it directly.
-    const existing = saved?.find((l) => l.normalizedAddress === r.address.toLowerCase());
-    if (existing) return onOpen(existing.id);
     if (!user) {
-      announce('Sign in to save a new destination.');
+      // Already a community place? Open it without an account.
+      const existing = community?.find((l) => l.normalizedAddress === r.address.toLowerCase());
+      if (existing) return onOpen(existing.id);
+      announce('Sign in to open a new destination. It will be saved privately to My places.');
       return onSignIn();
     }
     setSavingIdx(idx);
@@ -79,10 +97,19 @@ export function SearchView({ onOpen, onSignIn }: Props) {
     }
   };
 
-  const visible = (saved ?? []).filter((l) => {
-    const f = filter.trim().toLowerCase();
-    return !f || l.name.toLowerCase().includes(f) || l.normalizedAddress.includes(f);
-  });
+  const remove = async (loc: Location) => {
+    try {
+      await api.removeMyLocation(loc.id);
+      setMine((m) => m?.filter((l) => l.id !== loc.id) ?? null);
+      announce(`${loc.name} removed from My places.`, { politeness: 'polite' });
+    } catch (err) {
+      announce((err as Error).message);
+    }
+  };
+
+  const f = filter.trim().toLowerCase();
+  const matches = (l: Location) => !f || l.name.toLowerCase().includes(f) || l.normalizedAddress.includes(f);
+  const visible = (community ?? []).filter(matches);
 
   return (
     <>
@@ -111,6 +138,7 @@ export function SearchView({ onOpen, onSignIn }: Props) {
             </div>
           </div>
         </form>
+        <p className="hint">Places you open are saved privately to My places. They only become public if you add an entrance note.</p>
         {searchError && <p className="error">{searchError}</p>}
         {results && results.length > 0 && (
           <ul className="list" aria-label="Address results">
@@ -119,7 +147,7 @@ export function SearchView({ onOpen, onSignIn }: Props) {
                 <button type="button" className="list-button" onClick={() => choose(r, i)} disabled={savingIdx !== null}>
                   <span className="list-title">{r.name}</span>
                   <span className="list-sub">{r.address}</span>
-                  <span className="list-action">{savingIdx === i ? 'Saving…' : 'Open destination'}</span>
+                  <span className="list-action">{savingIdx === i ? 'Opening…' : 'Open destination'}</span>
                 </button>
               </li>
             ))}
@@ -127,37 +155,64 @@ export function SearchView({ onOpen, onSignIn }: Props) {
         )}
       </section>
 
+      {user && (
+        <section className="card" aria-labelledby={`${id}-mine-h`}>
+          <h2 id={`${id}-mine-h`}>My places</h2>
+          <p className="hint">Only you can see this list.</p>
+          {mineError && <p className="error">{mineError}</p>}
+          {!mine && !mineError && <p>Loading…</p>}
+          {mine && mine.length === 0 && <p>Places you open from search will appear here.</p>}
+          <ul className="list" aria-label="My places">
+            {mine?.map((l) => (
+              <li key={l.id} className="place-row">
+                <PlaceLink location={l} onOpen={onOpen} />
+                <button type="button" className="btn btn-small" onClick={() => remove(l)}>
+                  Remove<span className="visually-hidden"> {l.name} from My places</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="card" aria-labelledby={`${id}-saved-h`}>
-        <h2 id={`${id}-saved-h`}>Saved destinations</h2>
+        <h2 id={`${id}-saved-h`}>Community destinations</h2>
+        <p className="hint">Places where someone has shared an entrance note.</p>
         <div className="field">
-          <label htmlFor={`${id}-filter`}>Filter saved destinations</label>
+          <label htmlFor={`${id}-filter`}>Filter community destinations</label>
           <input id={`${id}-filter`} type="text" value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
-        {savedError && <p className="error">{savedError}</p>}
-        {!saved && !savedError && <p>Loading…</p>}
-        {saved && visible.length === 0 && <p>No saved destinations match.</p>}
-        <ul className="list" aria-label="Saved destinations">
+        {communityError && <p className="error">{communityError}</p>}
+        {!community && !communityError && <p>Loading…</p>}
+        {community && visible.length === 0 && <p>No community destinations match.</p>}
+        <ul className="list" aria-label="Community destinations">
           {visible.map((l) => (
             <li key={l.id}>
-              <a
-                className="list-button"
-                href={`#/locations/${l.id}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  onOpen(l.id);
-                }}
-              >
-                <span className="list-title">{l.name}</span>
-                <span className="list-sub">{formatAddress(l.normalizedAddress)}</span>
-                <span className="list-action">
-                  {l.notes.length} entrance {l.notes.length === 1 ? 'note' : 'notes'}
-                </span>
-              </a>
+              <PlaceLink location={l} onOpen={onOpen} />
             </li>
           ))}
         </ul>
       </section>
     </>
+  );
+}
+
+function PlaceLink({ location: l, onOpen }: { location: Location; onOpen: (id: string) => void }) {
+  return (
+    <a
+      className="list-button"
+      href={`#/locations/${l.id}`}
+      onClick={(e) => {
+        e.preventDefault();
+        onOpen(l.id);
+      }}
+    >
+      <span className="list-title">{l.name}</span>
+      <span className="list-sub">{formatAddress(l.normalizedAddress)}</span>
+      <span className="list-action">
+        {l.notes.length} entrance {l.notes.length === 1 ? 'note' : 'notes'}
+      </span>
+    </a>
   );
 }
 

@@ -100,6 +100,8 @@ export const api = {
 
   listLocations: (q = '', fresh = false) =>
     request<Location[]>(`/api/locations${q ? `?q=${encodeURIComponent(q)}` : ''}`, { fresh }),
+  myLocations: () => request<Location[]>('/api/me/locations', { auth: true }),
+  removeMyLocation: (id: string) => request<void>(`/api/me/locations/${id}`, { method: 'DELETE', auth: true }),
   getLocation: (id: string, fresh = false) => request<Location>(`/api/locations/${id}`, { fresh }),
   saveLocation: (loc: { name: string; normalizedAddress: string; latitude: number; longitude: number }) =>
     request<Location>('/api/locations', { method: 'POST', body: loc, auth: true }),

@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import { authRouter } from './routes/auth.js';
 import { locationsRouter } from './routes/locations.js';
 import { notesRouter } from './routes/notes.js';
+import { meRouter } from './routes/me.js';
 import { geocode } from './lib/geo-services.js';
 
 dotenv.config();
@@ -35,6 +36,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRouter);
 app.use('/api/locations', locationsRouter);
 app.use('/api/notes', notesRouter);
+app.use('/api/me', meRouter);
 
 // GET /api/geocode?q=&lat=&lng= — Photon proxy with an in-memory cache
 app.get('/api/geocode', async (req, res) => {

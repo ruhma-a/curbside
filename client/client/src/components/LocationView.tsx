@@ -157,7 +157,14 @@ export function LocationView({ id, onBack, onSignIn }: Props) {
       <section className="card" aria-labelledby={`${hid}-add`}>
         <h2 id={`${hid}-add`}>Add an entrance note</h2>
         {user ? (
-          <NoteForm submitLabel="Add note" onSubmit={addNote} />
+          <>
+            {location.notes.length === 0 && (
+              <p className="hint">
+                Adding a note shares this place publicly under Community destinations. Don't add notes to private homes.
+              </p>
+            )}
+            <NoteForm submitLabel="Add note" onSubmit={addNote} />
+          </>
         ) : (
           <>
             <p>Sign in to share what the entrance looks like: steps, scaffolding, neighboring doors.</p>

@@ -33,10 +33,12 @@ The server reads `server/.env`; see `server/.env.example`.
 | GET | `/api/health` | – | `no-store` |
 | POST | `/api/auth/register`, `/api/auth/login` | – | – |
 | GET | `/api/geocode?q=&lat=&lng=` | – | `public, max-age=3600` (Photon proxy plus in-memory cache) |
-| GET | `/api/locations?q=` | – | `public, max-age=60` |
+| GET | `/api/locations?q=` | – | `public, max-age=60`; only places with at least one note |
 | GET | `/api/locations/:id` | – | `public, max-age=300` |
 | GET | `/api/locations/:id/notes` | – | `public, max-age=60` |
-| POST | `/api/locations` | JWT | upsert by `normalizedAddress` |
+| POST | `/api/locations` | JWT | upsert by `normalizedAddress`, adds it to the caller's My places |
+| GET | `/api/me/locations` | JWT | `private, no-store`; the caller's private saved places |
+| DELETE | `/api/me/locations/:id` | JWT | remove from My places (deletes the place if it has no notes and no other savers) |
 | POST | `/api/locations/:id/notes` | JWT | create note |
 | PATCH | `/api/notes/:noteId` | JWT (owner) | update note |
 | DELETE | `/api/notes/:noteId` | JWT (owner) | 204 |
@@ -49,6 +51,10 @@ The server reads `server/.env`; see `server/.env.example`.
 3. The response includes the distance in feet (Turf.js), a clock-face direction, and a ready-to-speak `instruction`.
 
 The client limits requests to one per 10 ft moved or 15° turned (with a 1.5 s minimum gap). It smooths compass readings with a circular moving average. It only speaks when the side or distance bucket changes, with 4 s between utterances and a two-reading hysteresis before announcing a new side, so the app doesn't keep talking over itself.
+
+### Privacy: My places vs. community destinations
+
+Opening a search result saves it to the user's private **My places** list (`SavedLocation` table). A place only appears in the public **Community destinations** list once someone adds an entrance note, so looking up a home address never publishes it.
 
 ## Deploy ($0)
 

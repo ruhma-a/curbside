@@ -14,22 +14,36 @@ enum StreetSide {
 }
 
 model User {
-  id           String         @id @default(uuid())
-  email        String         @unique
+  id           String          @id @default(uuid())
+  email        String          @unique
   passwordHash String
   notes        EntranceNote[]
-  createdAt    DateTime       @default(now())
+  saved        SavedLocation[]
+  createdAt    DateTime        @default(now())
 }
 
 model Location {
-  id                String         @id @default(uuid())
+  id                String          @id @default(uuid())
   name              String
-  normalizedAddress String         @unique
+  normalizedAddress String          @unique
   latitude          Float
   longitude         Float
   streetBearing     Float?
   notes             EntranceNote[]
-  createdAt         DateTime       @default(now())
+  savedBy           SavedLocation[]
+  createdAt         DateTime        @default(now())
+}
+
+/// A user's private "My places" list. Locations only show up publicly once they have an entrance note.
+model SavedLocation {
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@id([userId, locationId])
+  @@index([locationId])
 }
 
 model EntranceNote {

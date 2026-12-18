@@ -437,3 +437,12 @@ textarea {
     transition: background-color 0.15s, border-color 0.15s;
   }
 }
+
+.place-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+.place-row .list-button {
+  flex: 1;
+}

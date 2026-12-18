@@ -29,18 +29,21 @@ const noteSelect = {
   updatedAt: true,
 } as const;
 
-// GET /api/locations?q=  — search / list saved locations
+// GET /api/locations?q=  — public community list.
+// Only places with at least one entrance note are listed, so a place someone merely
+// opened (e.g. their home) stays in their private "My places" list instead.
 locationsRouter.get('/', async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const locations = await prisma.location.findMany({
-    where: q
-      ? {
-          OR: [
-            { name: { contains: q, mode: 'insensitive' } },
-            { normalizedAddress: { contains: q, mode: 'insensitive' } },
-          ],
-        }
-      : {},
+    where: {
+      notes: { some: {} },
+      ...(q && {
+        OR: [
+          { name: { contains: q, mode: 'insensitive' } },
+          { normalizedAddress: { contains: q, mode: 'insensitive' } },
+        ],
+      }),
+    },
     include: { notes: { select: noteSelect, orderBy: { updatedAt: 'desc' } } },
     orderBy: { createdAt: 'desc' },
     take: 100,
@@ -79,7 +82,7 @@ locationsRouter.get('/:id/notes', async (req, res) => {
   res.json(notes);
 });
 
-// POST /api/locations — upsert a saved destination by normalizedAddress
+// POST /api/locations — upsert a destination by normalizedAddress and add it to the caller's My places
 locationsRouter.post('/', authenticateToken, async (req: AuthRequest, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const normalizedAddress =
@@ -94,11 +97,18 @@ locationsRouter.post('/', authenticateToken, async (req: AuthRequest, res) => {
   }
 
   const data = { name, latitude, longitude, streetBearing: streetBearing === null ? null : streetAxis(streetBearing) };
+  const userId = req.user!.userId;
   const location = await prisma.location.upsert({
     where: { normalizedAddress },
-    update: data,
+    // An existing place is shared, so one user saving it must not rename or move it for everyone.
+    update: {},
     create: { ...data, normalizedAddress },
     include: { notes: { select: noteSelect } },
+  });
+  await prisma.savedLocation.upsert({
+    where: { userId_locationId: { userId, locationId: location.id } },
+    update: {},
+    create: { userId, locationId: location.id },
   });
   res.status(201).json(location);
 });
