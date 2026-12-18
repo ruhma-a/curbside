@@ -20,7 +20,10 @@ const PORT = Number(process.env.PORT) || 4000;
 app.set('trust proxy', 1);
 
 // CLIENT_ORIGIN can be a comma-separated list, e.g. "https://curbside.vercel.app,http://localhost:5173".
-const allowed = process.env.CLIENT_ORIGIN?.split(',').map((s) => s.trim()).filter(Boolean);
+// Trailing slashes and quotes are stripped, since browsers send the origin without them.
+const allowed = process.env.CLIENT_ORIGIN?.split(',')
+  .map((s) => s.trim().replace(/^["']|["']$/g, '').replace(/\/+$/, ''))
+  .filter(Boolean);
 app.use(cors(allowed?.length ? { origin: allowed } : {}));
 app.use(express.json({ limit: '50kb' }));
 
